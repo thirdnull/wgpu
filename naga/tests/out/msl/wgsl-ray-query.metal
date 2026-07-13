@@ -67,30 +67,30 @@ RayIntersection query_loop(
     float naga_query_tmax_tracker_for_rq_1 = 0.0;
     RayDesc _e8 = RayDesc {4u, 255u, 0.1, 100.0, pos, dir};
     {
-        RayDesc desc = _e8;
+        RayDesc ray_desc = _e8;
         metal::raytracing::intersection_params params;
         metal::raytracing::opacity_cull_mode cull_mode = 
-            (desc.flags & 64) != 0 ? metal::raytracing::opacity_cull_mode::opaque : (
-                (desc.flags & 128) != 0 ? metal::raytracing::opacity_cull_mode::non_opaque : metal::raytracing::opacity_cull_mode::none
+            (ray_desc.flags & 64) != 0 ? metal::raytracing::opacity_cull_mode::opaque : (
+                (ray_desc.flags & 128) != 0 ? metal::raytracing::opacity_cull_mode::non_opaque : metal::raytracing::opacity_cull_mode::none
             );
         params.set_opacity_cull_mode(cull_mode);
         bool force_opacity = cull_mode == metal::raytracing::opacity_cull_mode::none;
         if (force_opacity) {
             params.force_opacity(
-                (desc.flags & 1) != 0 ? metal::raytracing::forced_opacity::opaque : (
-                    (desc.flags & 2) != 0 ? metal::raytracing::forced_opacity::non_opaque : metal::raytracing::forced_opacity::none
+                (ray_desc.flags & 1) != 0 ? metal::raytracing::forced_opacity::opaque : (
+                    (ray_desc.flags & 2) != 0 ? metal::raytracing::forced_opacity::non_opaque : metal::raytracing::forced_opacity::none
                 )
             );
         }
-        params.accept_any_intersection((desc.flags & 4) != 0);
-        metal::raytracing::ray ray = metal::raytracing::ray(desc.origin, desc.dir, desc.tmin, desc.tmax);
-        bool invalid_nan_infs = ((as_type<uint>(desc.origin.x) & 2139095040) == 2139095040) || ((as_type<uint>(desc.origin.y) & 2139095040) == 2139095040) || ((as_type<uint>(desc.origin.z) & 2139095040) == 2139095040) || ((as_type<uint>(desc.dir.x) & 2139095040) == 2139095040) || ((as_type<uint>(desc.dir.y) & 2139095040) == 2139095040) || ((as_type<uint>(desc.dir.z) & 2139095040) == 2139095040) || ((as_type<uint>(desc.tmin) & 2139095040) == 2139095040) || (((as_type<uint>(desc.tmax) & 2139095040) == 2139095040) && ((as_type<uint>(desc.tmax) & 0x7fffff) != 0));
-        bool invalid_t = (desc.tmin > desc.tmax) || (desc.tmin < 0.0);
-        bool invalid_dir = metal::all(metal::abs(desc.dir) == 0.0);
+        params.accept_any_intersection((ray_desc.flags & 4) != 0);
+        metal::raytracing::ray ray = metal::raytracing::ray(ray_desc.origin, ray_desc.dir, ray_desc.tmin, ray_desc.tmax);
+        bool invalid_nan_infs = ((as_type<uint>(ray_desc.origin.x) & 2139095040) == 2139095040) || ((as_type<uint>(ray_desc.origin.y) & 2139095040) == 2139095040) || ((as_type<uint>(ray_desc.origin.z) & 2139095040) == 2139095040) || ((as_type<uint>(ray_desc.dir.x) & 2139095040) == 2139095040) || ((as_type<uint>(ray_desc.dir.y) & 2139095040) == 2139095040) || ((as_type<uint>(ray_desc.dir.z) & 2139095040) == 2139095040) || ((as_type<uint>(ray_desc.tmin) & 2139095040) == 2139095040) || (((as_type<uint>(ray_desc.tmax) & 2139095040) == 2139095040) && ((as_type<uint>(ray_desc.tmax) & 0x7fffff) != 0));
+        bool invalid_t = (ray_desc.tmin > ray_desc.tmax) || (ray_desc.tmin < 0.0);
+        bool invalid_dir = metal::all(metal::abs(ray_desc.dir) == 0.0);
         if (!(invalid_dir || invalid_t || invalid_nan_infs)) {
-            rq_1.reset(ray,acs, desc.cull_mask, params);
+            rq_1.reset(ray,acs, ray_desc.cull_mask, params);
             naga_query_init_tracker_for_rq_1 = 1;
-            naga_query_tmax_tracker_for_rq_1 = desc.tmax;
+            naga_query_tmax_tracker_for_rq_1 = ray_desc.tmax;
         }
     }
     uint2 loop_bound = uint2(4294967295u);
@@ -169,30 +169,30 @@ RayIntersection ray_query_get_intersection_false(metal::raytracing::intersection
     metal::float3 dir_2 = metal::float3(0.0, 1.0, 0.0);
     RayDesc _e12 = RayDesc {4u, 255u, 0.1, 100.0, pos_2, dir_2};
     {
-        RayDesc desc = _e12;
+        RayDesc ray_desc_1 = _e12;
         metal::raytracing::intersection_params params;
         metal::raytracing::opacity_cull_mode cull_mode = 
-            (desc.flags & 64) != 0 ? metal::raytracing::opacity_cull_mode::opaque : (
-                (desc.flags & 128) != 0 ? metal::raytracing::opacity_cull_mode::non_opaque : metal::raytracing::opacity_cull_mode::none
+            (ray_desc_1.flags & 64) != 0 ? metal::raytracing::opacity_cull_mode::opaque : (
+                (ray_desc_1.flags & 128) != 0 ? metal::raytracing::opacity_cull_mode::non_opaque : metal::raytracing::opacity_cull_mode::none
             );
         params.set_opacity_cull_mode(cull_mode);
         bool force_opacity = cull_mode == metal::raytracing::opacity_cull_mode::none;
         if (force_opacity) {
             params.force_opacity(
-                (desc.flags & 1) != 0 ? metal::raytracing::forced_opacity::opaque : (
-                    (desc.flags & 2) != 0 ? metal::raytracing::forced_opacity::non_opaque : metal::raytracing::forced_opacity::none
+                (ray_desc_1.flags & 1) != 0 ? metal::raytracing::forced_opacity::opaque : (
+                    (ray_desc_1.flags & 2) != 0 ? metal::raytracing::forced_opacity::non_opaque : metal::raytracing::forced_opacity::none
                 )
             );
         }
-        params.accept_any_intersection((desc.flags & 4) != 0);
-        metal::raytracing::ray ray = metal::raytracing::ray(desc.origin, desc.dir, desc.tmin, desc.tmax);
-        bool invalid_nan_infs = ((as_type<uint>(desc.origin.x) & 2139095040) == 2139095040) || ((as_type<uint>(desc.origin.y) & 2139095040) == 2139095040) || ((as_type<uint>(desc.origin.z) & 2139095040) == 2139095040) || ((as_type<uint>(desc.dir.x) & 2139095040) == 2139095040) || ((as_type<uint>(desc.dir.y) & 2139095040) == 2139095040) || ((as_type<uint>(desc.dir.z) & 2139095040) == 2139095040) || ((as_type<uint>(desc.tmin) & 2139095040) == 2139095040) || (((as_type<uint>(desc.tmax) & 2139095040) == 2139095040) && ((as_type<uint>(desc.tmax) & 0x7fffff) != 0));
-        bool invalid_t = (desc.tmin > desc.tmax) || (desc.tmin < 0.0);
-        bool invalid_dir = metal::all(metal::abs(desc.dir) == 0.0);
+        params.accept_any_intersection((ray_desc_1.flags & 4) != 0);
+        metal::raytracing::ray ray = metal::raytracing::ray(ray_desc_1.origin, ray_desc_1.dir, ray_desc_1.tmin, ray_desc_1.tmax);
+        bool invalid_nan_infs = ((as_type<uint>(ray_desc_1.origin.x) & 2139095040) == 2139095040) || ((as_type<uint>(ray_desc_1.origin.y) & 2139095040) == 2139095040) || ((as_type<uint>(ray_desc_1.origin.z) & 2139095040) == 2139095040) || ((as_type<uint>(ray_desc_1.dir.x) & 2139095040) == 2139095040) || ((as_type<uint>(ray_desc_1.dir.y) & 2139095040) == 2139095040) || ((as_type<uint>(ray_desc_1.dir.z) & 2139095040) == 2139095040) || ((as_type<uint>(ray_desc_1.tmin) & 2139095040) == 2139095040) || (((as_type<uint>(ray_desc_1.tmax) & 2139095040) == 2139095040) && ((as_type<uint>(ray_desc_1.tmax) & 0x7fffff) != 0));
+        bool invalid_t = (ray_desc_1.tmin > ray_desc_1.tmax) || (ray_desc_1.tmin < 0.0);
+        bool invalid_dir = metal::all(metal::abs(ray_desc_1.dir) == 0.0);
         if (!(invalid_dir || invalid_t || invalid_nan_infs)) {
-            rq.reset(ray,acc_struct, desc.cull_mask, params);
+            rq.reset(ray,acc_struct, ray_desc_1.cull_mask, params);
             naga_query_init_tracker_for_rq = 1;
-            naga_query_tmax_tracker_for_rq = desc.tmax;
+            naga_query_tmax_tracker_for_rq = ray_desc_1.tmax;
         }
     }
     RayIntersection intersection_1 = ray_query_get_intersection_false(rq, naga_query_init_tracker_for_rq);

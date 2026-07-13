@@ -62,21 +62,21 @@ RayIntersection query_loop(
     metal::raytracing::intersection_query<metal::raytracing::instancing, metal::raytracing::triangle_data> rq_1 = {};
     RayDesc _e8 = RayDesc {4u, 255u, 0.1, 100.0, pos, dir};
     {
-        RayDesc desc = _e8;
+        RayDesc ray_desc = _e8;
         metal::raytracing::intersection_params params;
         metal::raytracing::opacity_cull_mode cull_mode = 
-            (desc.flags & 64) != 0 ? metal::raytracing::opacity_cull_mode::opaque : (
-                (desc.flags & 128) != 0 ? metal::raytracing::opacity_cull_mode::non_opaque : metal::raytracing::opacity_cull_mode::none
+            (ray_desc.flags & 64) != 0 ? metal::raytracing::opacity_cull_mode::opaque : (
+                (ray_desc.flags & 128) != 0 ? metal::raytracing::opacity_cull_mode::non_opaque : metal::raytracing::opacity_cull_mode::none
             );
         params.set_opacity_cull_mode(cull_mode);
         params.force_opacity(
-            (desc.flags & 1) != 0 ? metal::raytracing::forced_opacity::opaque : (
-                (desc.flags & 2) != 0 ? metal::raytracing::forced_opacity::non_opaque : metal::raytracing::forced_opacity::none
+            (ray_desc.flags & 1) != 0 ? metal::raytracing::forced_opacity::opaque : (
+                (ray_desc.flags & 2) != 0 ? metal::raytracing::forced_opacity::non_opaque : metal::raytracing::forced_opacity::none
             )
         );
-        params.accept_any_intersection((desc.flags & 4) != 0);
-        metal::raytracing::ray ray = metal::raytracing::ray(desc.origin, desc.dir, desc.tmin, desc.tmax);
-        rq_1.reset(ray,acs, desc.cull_mask, params);
+        params.accept_any_intersection((ray_desc.flags & 4) != 0);
+        metal::raytracing::ray ray = metal::raytracing::ray(ray_desc.origin, ray_desc.dir, ray_desc.tmin, ray_desc.tmax);
+        rq_1.reset(ray,acs, ray_desc.cull_mask, params);
     }
     uint2 loop_bound = uint2(4294967295u);
     while(true) {
@@ -146,21 +146,21 @@ RayIntersection ray_query_get_intersection_false(metal::raytracing::intersection
     metal::float3 dir_2 = metal::float3(0.0, 1.0, 0.0);
     RayDesc _e12 = RayDesc {4u, 255u, 0.1, 100.0, pos_2, dir_2};
     {
-        RayDesc desc = _e12;
+        RayDesc ray_desc_1 = _e12;
         metal::raytracing::intersection_params params;
         metal::raytracing::opacity_cull_mode cull_mode = 
-            (desc.flags & 64) != 0 ? metal::raytracing::opacity_cull_mode::opaque : (
-                (desc.flags & 128) != 0 ? metal::raytracing::opacity_cull_mode::non_opaque : metal::raytracing::opacity_cull_mode::none
+            (ray_desc_1.flags & 64) != 0 ? metal::raytracing::opacity_cull_mode::opaque : (
+                (ray_desc_1.flags & 128) != 0 ? metal::raytracing::opacity_cull_mode::non_opaque : metal::raytracing::opacity_cull_mode::none
             );
         params.set_opacity_cull_mode(cull_mode);
         params.force_opacity(
-            (desc.flags & 1) != 0 ? metal::raytracing::forced_opacity::opaque : (
-                (desc.flags & 2) != 0 ? metal::raytracing::forced_opacity::non_opaque : metal::raytracing::forced_opacity::none
+            (ray_desc_1.flags & 1) != 0 ? metal::raytracing::forced_opacity::opaque : (
+                (ray_desc_1.flags & 2) != 0 ? metal::raytracing::forced_opacity::non_opaque : metal::raytracing::forced_opacity::none
             )
         );
-        params.accept_any_intersection((desc.flags & 4) != 0);
-        metal::raytracing::ray ray = metal::raytracing::ray(desc.origin, desc.dir, desc.tmin, desc.tmax);
-        rq.reset(ray,acc_struct, desc.cull_mask, params);
+        params.accept_any_intersection((ray_desc_1.flags & 4) != 0);
+        metal::raytracing::ray ray = metal::raytracing::ray(ray_desc_1.origin, ray_desc_1.dir, ray_desc_1.tmin, ray_desc_1.tmax);
+        rq.reset(ray,acc_struct, ray_desc_1.cull_mask, params);
     }
     RayIntersection intersection_1 = ray_query_get_intersection_false(rq);
     if (intersection_1.kind == 3u) {

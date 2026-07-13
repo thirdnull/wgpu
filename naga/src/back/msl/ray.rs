@@ -260,7 +260,14 @@ impl<W: Write> Writer<W> {
                     first_time: false,
                 };
 
-                write!(self.out, "{inner_level}{naga_ray_desc_ty} desc = ")?;
+                // Copy the descriptor into a local with a reserved, collision-free name.
+                // A fixed name like `desc` can match the user's own descriptor variable, and
+                // since the copy lives in a nested block, `RayDesc desc = desc;` becomes
+                // self-referential in MSL scoping: the inner `desc` is initialized from its
+                // own (uninitialized) value, zeroing the ray so `next()` never traverses.
+                // The `Namer` guarantees an identifier that cannot collide with user names.
+                let ray_desc_var = self.namer.call("ray_desc");
+                write!(self.out, "{inner_level}{naga_ray_desc_ty} {ray_desc_var} = ")?;
                 self.put_expression(descriptor, &context.expression, false)?;
                 writeln!(self.out, ";")?;
 
@@ -275,8 +282,8 @@ impl<W: Write> Writer<W> {
                     let f_opaque = back::RayFlag::CULL_OPAQUE.bits();
                     let f_no_opaque = back::RayFlag::CULL_NO_OPAQUE.bits();
                     writeln!(self.out, "{inner_level}{RT_NAMESPACE}::opacity_cull_mode cull_mode = 
-{inner_level}{INDENT}(desc.flags & {f_opaque}) != 0 ? {RT_NAMESPACE}::opacity_cull_mode::opaque : (
-{inner_level}{INDENT}{INDENT}(desc.flags & {f_no_opaque}) != 0 ? {RT_NAMESPACE}::opacity_cull_mode::non_opaque : {RT_NAMESPACE}::opacity_cull_mode::none
+{inner_level}{INDENT}({ray_desc_var}.flags & {f_opaque}) != 0 ? {RT_NAMESPACE}::opacity_cull_mode::opaque : (
+{inner_level}{INDENT}{INDENT}({ray_desc_var}.flags & {f_no_opaque}) != 0 ? {RT_NAMESPACE}::opacity_cull_mode::non_opaque : {RT_NAMESPACE}::opacity_cull_mode::none
 {inner_level}{INDENT});")?;
                     writeln!(
                         self.out,
@@ -297,8 +304,8 @@ impl<W: Write> Writer<W> {
                     let f_opaque = back::RayFlag::OPAQUE.bits();
                     let f_no_opaque = back::RayFlag::NO_OPAQUE.bits();
                     writeln!(self.out, "{current_level}params.force_opacity(
-{current_level}    (desc.flags & {f_opaque}) != 0 ? {RT_NAMESPACE}::forced_opacity::opaque : (
-{current_level}        (desc.flags & {f_no_opaque}) != 0 ? {RT_NAMESPACE}::forced_opacity::non_opaque : {RT_NAMESPACE}::forced_opacity::none
+{current_level}    ({ray_desc_var}.flags & {f_opaque}) != 0 ? {RT_NAMESPACE}::forced_opacity::opaque : (
+{current_level}        ({ray_desc_var}.flags & {f_no_opaque}) != 0 ? {RT_NAMESPACE}::forced_opacity::non_opaque : {RT_NAMESPACE}::forced_opacity::none
 {current_level}    )
 {current_level});")?;
 
@@ -310,13 +317,13 @@ impl<W: Write> Writer<W> {
                     let flag = back::RayFlag::TERMINATE_ON_FIRST_HIT.bits();
                     writeln!(
                         self.out,
-                        "{inner_level}params.accept_any_intersection((desc.flags & {flag}) != 0);"
+                        "{inner_level}params.accept_any_intersection(({ray_desc_var}.flags & {flag}) != 0);"
                     )?;
                 }
 
                 writeln!(
                     self.out,
-                    "{inner_level}{RT_NAMESPACE}::ray ray = {RT_NAMESPACE}::ray(desc.origin, desc.dir, desc.tmin, desc.tmax);"
+                    "{inner_level}{RT_NAMESPACE}::ray ray = {RT_NAMESPACE}::ray({ray_desc_var}.origin, {ray_desc_var}.dir, {ray_desc_var}.tmin, {ray_desc_var}.tmax);"
                 )?;
 
                 let mut init_level = inner_level;
@@ -336,20 +343,20 @@ impl<W: Write> Writer<W> {
                             write!(self.out, " || ")?;
                         }
 
-                        self.write_not_finite(&format!("desc.{field_access}"))?;
+                        self.write_not_finite(&format!("{ray_desc_var}.{field_access}"))?;
                     }
 
                     write!(self.out, " || ")?;
-                    self.write_is_nan("desc.tmax")?;
+                    self.write_is_nan(&format!("{ray_desc_var}.tmax"))?;
                     writeln!(self.out, ";")?;
 
                     // Metal also requires that tmax >= 0.0, but if tmax >= tmin and tmin >= 0.0, tmax must be >= 0.0
-                    writeln!(self.out, "{inner_level}bool invalid_t = (desc.tmin > desc.tmax) || (desc.tmin < 0.0);")?;
+                    writeln!(self.out, "{inner_level}bool invalid_t = ({ray_desc_var}.tmin > {ray_desc_var}.tmax) || ({ray_desc_var}.tmin < 0.0);")?;
                     // Metal requires that the length of the direction is not 0.0. This is the case only when all the
                     // components are zero.
                     //
                     // Use absolute to cover signed zero.
-                    writeln!(self.out, "{inner_level}bool invalid_dir = {NAMESPACE}::all({NAMESPACE}::abs(desc.dir) == 0.0);")?;
+                    writeln!(self.out, "{inner_level}bool invalid_dir = {NAMESPACE}::all({NAMESPACE}::abs({ray_desc_var}.dir) == 0.0);")?;
 
                     writeln!(
                         self.out,
@@ -365,7 +372,7 @@ impl<W: Write> Writer<W> {
                 self.put_expression(query, &context.expression, true)?;
                 write!(self.out, ".reset(ray,")?;
                 self.put_expression(acceleration_structure, &context.expression, true)?;
-                writeln!(self.out, ", desc.cull_mask, params);")?;
+                writeln!(self.out, ", {ray_desc_var}.cull_mask, params);")?;
                 if context.expression.ray_query_initialization_tracking {
                     // We don't set the initialization tracker to zero (uninitialized)
                     // if the call fails. Resetting to uninitialized might be useful
@@ -377,7 +384,7 @@ impl<W: Write> Writer<W> {
                     )?;
                     writeln!(
                         self.out,
-                        "{init_level}{tmax_tracker_expr_name} = desc.tmax;"
+                        "{init_level}{tmax_tracker_expr_name} = {ray_desc_var}.tmax;"
                     )?;
                     writeln!(self.out, "{inner_level}}}")?;
                 }
