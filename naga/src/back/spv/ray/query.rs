@@ -988,7 +988,12 @@ impl Writer {
             .push(Instruction::store(current_t, t_max_id, None));
         function.consume(no_committed_block, Instruction::branch(next_valid_block_id));
 
-        // Assign t_current to current_t
+        // Assign t_current to current_t. This must read the COMMITTED intersection's t (see the
+        // pseudo-code above): `OpRayQueryGetIntersectionTKHR` with the CANDIDATE operand is only
+        // defined for triangle candidates — on an AABB candidate (the only kind that can reach
+        // GenerateIntersection) it returns an undefined value, so the VUID-06353 range guard
+        // below compared THit against garbage once a commit existed and silently dropped valid
+        // nearer commits (order-dependent watertightness holes in procedural geometry).
         let latest_t_id = self.id_gen.next();
         committed_block
             .body
@@ -997,7 +1002,7 @@ impl Writer {
                 f32_type_id,
                 latest_t_id,
                 query_id,
-                intersection_id,
+                committed_intersection_id,
             ));
         committed_block
             .body
