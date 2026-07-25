@@ -1,4 +1,4 @@
-use objc2::runtime::{AnyObject, ProtocolObject, Sel};
+use objc2::runtime::{NSObjectProtocol, ProtocolObject, Sel};
 use objc2::{available, sel};
 use objc2_foundation::{NSOperatingSystemVersion, NSProcessInfo};
 use objc2_metal::{
@@ -15,14 +15,20 @@ use crate::metal::QueueShared;
 
 use super::{OsFeatures, TimestampQuerySupport};
 
-/// Check if a device's class has a given method in its method table.
+/// Check if a device responds to a given method — asked of the INSTANCE, not its class.
 ///
-/// This mirrors the check that `objc2` performs internally (in debug builds)
-/// before sending a message. We use it to skip method calls that would panic
-/// on proxy objects like Apple's `CaptureMTLDevice`, which forwards messages
-/// at runtime but doesn't declare the methods in its class.
+/// Probing the class method table reports `false` for proxy objects like Apple's
+/// `CaptureMTLDevice` (Xcode GPU Frame Capture), which forward messages at runtime
+/// without declaring them in their class: the class-level probe made every guarded
+/// capability silently vanish whenever the capture layer was attached (ray query —
+/// and therefore hardware RT — turned off under Xcode while working from a plain
+/// launch). `respondsToSelector:` is itself forwarded by such proxies to the wrapped
+/// device, so the instance-level ask answers for the REAL device. objc2's
+/// debug-build message verification can still trip on forwarded calls (it reads the
+/// class table); release builds — where GPU capture profiling actually happens —
+/// forward fine.
 fn device_class_responds_to(device: &ProtocolObject<dyn MTLDevice>, sel: Sel) -> bool {
-    AnyObject::class(device.as_ref()).responds_to(sel)
+    device.respondsToSelector(sel)
 }
 
 /// Maximum number of command buffers for `MTLCommandQueue`s that we create.
