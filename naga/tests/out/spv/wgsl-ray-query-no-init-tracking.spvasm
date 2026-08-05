@@ -463,7 +463,7 @@ OpBranchConditional %344 %346 %347
 OpStore %330 %348
 OpBranch %345
 %347 = OpLabel
-%349 = OpRayQueryGetIntersectionTKHR  %3  %324 %35
+%349 = OpRayQueryGetIntersectionTKHR  %3  %324 %90
 OpStore %330 %349
 OpBranch %345
 %345 = OpLabel

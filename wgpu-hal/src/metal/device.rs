@@ -197,6 +197,10 @@ impl super::Device {
                     },
                     zero_initialize_workgroup_memory: stage.zero_initialize_workgroup_memory,
                     force_loop_bounding: stage.module.bounds_checks.force_loop_bounding,
+                    ray_query_initialization_tracking: stage
+                        .module
+                        .bounds_checks
+                        .ray_query_initialization_tracking,
                 };
 
                 let pipeline_options = naga::back::msl::PipelineOptions {
