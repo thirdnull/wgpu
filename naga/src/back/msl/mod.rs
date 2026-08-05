@@ -78,6 +78,7 @@ use core::fmt::{Error as FmtError, Write};
 use crate::{arena::Handle, ir, proc::index, valid::ModuleInfo};
 
 mod keywords;
+mod ray;
 pub mod sampler;
 mod writer;
 
@@ -303,6 +304,11 @@ pub struct Options {
     /// If set, loops will have code injected into them, forcing the compiler
     /// to think the number of iterations is bounded.
     pub force_loop_bounding: bool,
+    /// If set, ray queries are guarded by runtime initialization tracking, making
+    /// misuse (proceed/commit before initialize, use after traversal finished)
+    /// well-defined instead of UB. Matches the tracking the HLSL and SPIR-V
+    /// backends already perform. Backported from naga 30's MSL backend.
+    pub ray_query_initialization_tracking: bool,
 }
 
 impl Default for Options {
@@ -316,6 +322,7 @@ impl Default for Options {
             bounds_check_policies: index::BoundsCheckPolicies::default(),
             zero_initialize_workgroup_memory: true,
             force_loop_bounding: true,
+            ray_query_initialization_tracking: true,
         }
     }
 }
