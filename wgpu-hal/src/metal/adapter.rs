@@ -1,4 +1,4 @@
-use objc2::runtime::{NSObjectProtocol, ProtocolObject, Sel};
+use objc2::runtime::{AnyObject, Bool, NSObjectProtocol, ProtocolObject, Sel};
 use objc2::{available, sel};
 use objc2_foundation::{NSOperatingSystemVersion, NSProcessInfo};
 use objc2_metal::{
@@ -15,20 +15,71 @@ use crate::metal::QueueShared;
 
 use super::{OsFeatures, TimestampQuerySupport};
 
-/// Check if a device responds to a given method — asked of the INSTANCE, not its class.
+/// Read an optional, `BOOL`-returning device capability, surviving Metal's capture proxy.
 ///
-/// Probing the class method table reports `false` for proxy objects like Apple's
-/// `CaptureMTLDevice` (Xcode GPU Frame Capture), which forward messages at runtime
-/// without declaring them in their class: the class-level probe made every guarded
-/// capability silently vanish whenever the capture layer was attached (ray query —
-/// and therefore hardware RT — turned off under Xcode while working from a plain
-/// launch). `respondsToSelector:` is itself forwarded by such proxies to the wrapped
-/// device, so the instance-level ask answers for the REAL device. objc2's
-/// debug-build message verification can still trip on forwarded calls (it reads the
-/// class table); release builds — where GPU capture profiling actually happens —
-/// forward fine.
-fn device_class_responds_to(device: &ProtocolObject<dyn MTLDevice>, sel: Sel) -> bool {
-    device.respondsToSelector(sel)
+/// Returns `None` when the device does not answer `sel` at all.
+///
+/// Two obstacles have to be cleared at once here, and they pull in opposite
+/// directions.
+///
+/// Probing the *class* method table reports `false` for proxy objects like Apple's
+/// `CaptureMTLDevice` (Xcode GPU Frame Capture, and anything launched with
+/// `MTL_CAPTURE_ENABLED=1`), which forward messages at runtime without declaring
+/// them in their class. A class-level probe made every capability guarded here
+/// silently vanish whenever the capture layer was attached — ray query, and
+/// therefore hardware RT, turned off under Xcode while working from a plain launch,
+/// so a GPU capture could only ever profile the fallback path.
+/// `respondsToSelector:` is itself forwarded by such proxies to the wrapped device,
+/// so asking the INSTANCE answers for the REAL device.
+///
+/// But `objc2`'s debug-build message verification reads the *class* table
+/// (`msg_send_check` -> `AnyClass::instance_method`) before every generated call,
+/// and panics with `invalid message send to -[CaptureMTLDevice hasUnifiedMemory]:
+/// method not found` when the method is not declared there — after the instance
+/// probe has already said yes. That killed every debug-assertions build at adapter
+/// enumeration whenever the capture layer was on.
+///
+/// So: when the class declares the method, call the generated binding and nothing
+/// changes. When only the instance answers, it is a forwarding proxy — send the
+/// message raw, where `objc2`'s verification would be checking the wrong class
+/// anyway.
+fn device_bool_capability(
+    device: &ProtocolObject<dyn MTLDevice>,
+    sel: Sel,
+    generated: impl FnOnce(&ProtocolObject<dyn MTLDevice>) -> bool,
+) -> Option<bool> {
+    if AnyObject::class(device.as_ref()).responds_to(sel) {
+        Some(generated(device))
+    } else if device.respondsToSelector(sel) {
+        // SAFETY: the receiver just said it responds to `sel`, and every selector
+        // reaching this function is a zero-argument `BOOL` property getter.
+        Some(unsafe { send_no_args_bool(device, sel) })
+    } else {
+        None
+    }
+}
+
+/// Send a zero-argument, `BOOL`-returning message, bypassing `objc2`'s debug-build
+/// method verification.
+///
+/// # Safety
+///
+/// `device` must respond to `sel`, and `sel` must name a method that takes no
+/// arguments and returns `BOOL`.
+unsafe fn send_no_args_bool(device: &ProtocolObject<dyn MTLDevice>, sel: Sel) -> bool {
+    // `objc_msgSend` is deliberately declared without arguments: the ABI requires
+    // calling it through a pointer cast to the callee's real signature.
+    type MsgSendBool = unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool;
+    // SAFETY: `objc_msgSend` dispatches with whatever signature it is called
+    // through; this is the signature of the methods documented above.
+    let send = unsafe {
+        core::mem::transmute::<*const (), MsgSendBool>(objc2::ffi::objc_msgSend as *const ())
+    };
+
+    let receiver: &AnyObject = device.as_ref();
+    // SAFETY: guaranteed by this function's contract; the receiver is a live
+    // Objective-C object borrowed for the duration of the call.
+    unsafe { send(core::ptr::from_ref(receiver).cast_mut(), sel) }.as_bool()
 }
 
 /// Maximum number of command buffers for `MTLCommandQueue`s that we create.
@@ -711,8 +762,10 @@ impl super::CapabilitiesQuery {
             texture_cube_array: Self::supports_any(device, TEXTURE_CUBE_ARRAY_SUPPORT),
             supports_float_filtering: os_type == super::OsType::Macos
                 || (available!(macos = 11.0, ios = 14.0, tvos = 16.0, visionos = 1.0)
-                    && device_class_responds_to(device, sel!(supports32BitFloatFiltering))
-                    && device.supports32BitFloatFiltering()),
+                    && device_bool_capability(device, sel!(supports32BitFloatFiltering), |d| {
+                        d.supports32BitFloatFiltering()
+                    })
+                    .unwrap_or(false)),
             format_depth24_stencil8: os_type == super::OsType::Macos
                 && device.isDepth24Stencil8PixelFormatSupported(),
             format_depth32_stencil8_filter: os_type == super::OsType::Macos,
@@ -954,9 +1007,8 @@ impl super::CapabilitiesQuery {
                 ios = 13.0,
                 tvos = 13.0,
                 visionos = 1.0
-            ) && device_class_responds_to(device, sel!(hasUnifiedMemory))
-            {
-                Some(device.hasUnifiedMemory())
+            ) {
+                device_bool_capability(device, sel!(hasUnifiedMemory), |d| d.hasUnifiedMemory())
             } else {
                 None
             },
@@ -1028,10 +1080,12 @@ impl super::CapabilitiesQuery {
                 tvos = 18.0,
                 visionos = 2.0,
             ) {
-                device_class_responds_to(device, sel!(supportsRaytracing))
-                    && device.supportsRaytracing()
-                    && device_class_responds_to(device, sel!(supportsRaytracingFromRender))
-                    && device.supportsRaytracingFromRender()
+                device_bool_capability(device, sel!(supportsRaytracing), |d| d.supportsRaytracing())
+                    .unwrap_or(false)
+                    && device_bool_capability(device, sel!(supportsRaytracingFromRender), |d| {
+                        d.supportsRaytracingFromRender()
+                    })
+                    .unwrap_or(false)
             } else {
                 false
             },
